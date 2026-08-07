@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { gzip, inflate } from 'pako';
 import { RaycastConfig } from '../src/lib/decrypt';
 
 describe('RaycastConfig', () => {
@@ -133,6 +134,75 @@ describe('RaycastConfig', () => {
       // This test would need the getKey method to be public or have a test interface
       // For now, we can only test through the full encrypt/decrypt cycle
       expect(true).toBe(true); // Placeholder
+    });
+  });
+
+  // Regression tests against real Raycast files: the on-disk format is
+  // single-padded AES-256-CBC (PKCS7 applied once by the encryptor) wrapping
+  // [16-byte random header][gzip JSON]. WebCrypto strips padding automatically,
+  // so any manual padding removal truncates the decrypted payload.
+  describe('Raycast-style single-padded ciphertext', () => {
+    // Mirrors RaycastConfig.getKey(): D1 = SHA-256(passphrase),
+    // D2 = SHA-256(D1 + passphrase), key = D1[:32], iv = D2[:16]
+    async function deriveKey(passphrase: string): Promise<{ key: Uint8Array; iv: Uint8Array }> {
+      const pw = new TextEncoder().encode(passphrase);
+      const d1 = new Uint8Array(await crypto.subtle.digest('SHA-256', pw));
+      const combined = new Uint8Array(d1.length + pw.length);
+      combined.set(d1);
+      combined.set(pw, d1.length);
+      const d2 = new Uint8Array(await crypto.subtle.digest('SHA-256', combined));
+      return { key: d1.slice(0, 32), iv: d2.slice(0, 16) };
+    }
+
+    // Encrypt exactly like Raycast does: standard single PKCS7 padding.
+    async function raycastEncrypt(passphrase: string, payload: Uint8Array): Promise<Uint8Array> {
+      const { key, iv } = await deriveKey(passphrase);
+      const cryptoKey = await crypto.subtle.importKey('raw', key, { name: 'AES-CBC' }, false, ['encrypt']);
+      return new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, cryptoKey, payload));
+    }
+
+    it('decrypts a large config without truncating the gzip tail', async () => {
+      const passphrase = 'regression-pass';
+      // Pad the JSON with trailing whitespace to exactly 2^24 bytes so the gzip
+      // ISIZE high byte (the last byte of the stream) is non-zero. The old manual
+      // unpadding read that byte as "padding length" and sliced it off, which
+      // breaks any file whose uncompressed size is >= 16 MiB.
+      const json = JSON.stringify({
+        builtin_package_raycastNotes: { notes: [{ id: '1', title: 'Test Note' }] },
+        padding: '',
+      });
+      const padded = json + ' '.repeat(2 ** 24 - json.length);
+      const gz = new Uint8Array(gzip(new TextEncoder().encode(padded)));
+      expect(gz[gz.length - 1]).not.toBe(0);
+
+      const header = crypto.getRandomValues(new Uint8Array(16));
+      const payload = new Uint8Array(header.length + gz.length);
+      payload.set(header);
+      payload.set(gz, header.length);
+
+      const encrypted = await raycastEncrypt(passphrase, payload);
+      const config = new RaycastConfig();
+      await config.importBytes(passphrase, encrypted);
+      expect(config.json()).toEqual(JSON.parse(padded));
+    });
+
+    it('exportFile writes single-padded gzip ciphertext (no double padding)', async () => {
+      const passphrase = 'export-pass';
+      const data = new TextEncoder().encode('{"hello":"world"}');
+      const config = new RaycastConfig();
+      config.setRawData(data);
+
+      const encrypted = await config.exportFile(passphrase);
+
+      // Decrypt with standard tooling: single PKCS7 unpadding must yield
+      // exactly [16-byte header][gzip data] with no leftover padding bytes.
+      const { key, iv } = await deriveKey(passphrase);
+      const cryptoKey = await crypto.subtle.importKey('raw', key, { name: 'AES-CBC' }, false, ['decrypt']);
+      const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, cryptoKey, encrypted));
+      const expectedGz = new Uint8Array(gzip(data));
+      expect(plain.length).toBe(16 + expectedGz.length);
+      expect(plain.subarray(16)).toEqual(expectedGz);
+      expect([...inflate(plain.subarray(16))]).toEqual([...data]);
     });
   });
 });

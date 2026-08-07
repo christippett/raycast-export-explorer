@@ -1,4 +1,4 @@
-import { inflate } from 'pako';
+import { gzip, inflate } from 'pako';
 
 export class RaycastConfig {
   private rawData: Uint8Array = new Uint8Array();
@@ -55,12 +55,9 @@ export class RaycastConfig {
 
     const decryptedData = new Uint8Array(decryptedArrayBuffer);
 
-    // Remove PKCS7 padding
-    const paddingLen = decryptedData[decryptedData.length - 1];
-    const unpaddedData = decryptedData.slice(0, decryptedData.length - paddingLen);
-
-    // Remove header (first 16 bytes)
-    return unpaddedData.slice(16);
+    // WebCrypto's AES-CBC decrypt already validates and removes the PKCS7
+    // padding. Remove the 16-byte header that precedes the gzip payload.
+    return decryptedData.slice(16);
   }
 
   /**
@@ -75,13 +72,6 @@ export class RaycastConfig {
     dataWithHeader.set(header);
     dataWithHeader.set(data, header.length);
 
-    // Add PKCS7 padding
-    const blockSize = 16;
-    const paddingLen = blockSize - (dataWithHeader.length % blockSize);
-    const paddedData = new Uint8Array(dataWithHeader.length + paddingLen);
-    paddedData.set(dataWithHeader);
-    paddedData.fill(paddingLen, dataWithHeader.length);
-
     // Import the key for Web Crypto API
     const cryptoKey = await crypto.subtle.importKey(
       'raw',
@@ -91,11 +81,11 @@ export class RaycastConfig {
       ['encrypt']
     );
 
-    // Encrypt the data
+    // Encrypt the data (WebCrypto applies PKCS7 padding exactly once)
     const encryptedArrayBuffer = await crypto.subtle.encrypt(
       { name: 'AES-CBC', iv },
       cryptoKey,
-      paddedData
+      dataWithHeader
     );
 
     return new Uint8Array(encryptedArrayBuffer);
@@ -128,7 +118,14 @@ export class RaycastConfig {
 
     try {
       const compressedData = await this.decrypt(passphrase, encryptedData);
-      this.rawData = inflate(compressedData);
+      const inflatedData = inflate(compressedData);
+      // pako returns undefined (instead of throwing) when the gzip stream is
+      // truncated or corrupt; surface it as a decryption failure rather than a
+      // confusing JSON.parse error downstream.
+      if (!inflatedData) {
+        throw new Error('empty inflate result');
+      }
+      this.rawData = inflatedData;
     } catch (error) {
       throw new Error('Invalid decryption password or corrupted file');
     }
@@ -140,7 +137,11 @@ export class RaycastConfig {
   async importBytes(passphrase: string, encryptedData: Uint8Array): Promise<void> {
     try {
       const compressedData = await this.decrypt(passphrase, encryptedData);
-      this.rawData = inflate(compressedData);
+      const inflatedData = inflate(compressedData);
+      if (!inflatedData) {
+        throw new Error('empty inflate result');
+      }
+      this.rawData = inflatedData;
     } catch (error) {
       throw new Error('Invalid decryption password or corrupted data');
     }
@@ -150,8 +151,9 @@ export class RaycastConfig {
    * Export the configuration as an encrypted .rayconfig file
    */
   async exportFile(passphrase: string): Promise<Uint8Array> {
-    const { deflate } = await import('pako');
-    const compressedData = deflate(this.rawData);
+    // gzip (RFC 1952), matching Raycast's on-disk format — pako's plain
+    // deflate emits a zlib stream (RFC 1950), which gunzip/Raycast can't read
+    const compressedData = gzip(this.rawData);
     return this.encrypt(passphrase, compressedData);
   }
 
