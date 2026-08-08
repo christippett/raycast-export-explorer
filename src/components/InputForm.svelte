@@ -7,6 +7,15 @@
         loading,
         handleFileDecrypt,
     } = $props();
+
+    let passphraseInput: HTMLInputElement | null = $state(null);
+
+    // When a file is selected, move focus straight to the password field
+    $effect(() => {
+        if (files && files.length > 0) {
+            passphraseInput?.focus();
+        }
+    });
 </script>
 
 <div
@@ -68,6 +77,7 @@
                 class="transition-all rounded-md px-3 py-2 w-full text-white outline-0 border-1 border-white/5 focus:border-white/20 bg-white/5"
                 type="password"
                 bind:value={passphrase}
+                bind:this={passphraseInput}
                 placeholder="Password"
                 disabled={loading}
                 data-1p-ignore
