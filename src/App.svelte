@@ -2,14 +2,19 @@
     import { RaycastConfig } from "./lib/decrypt";
     import {
         parseAllNotes,
+        parseAiChats,
+        parseClipboardHistory,
+        parseSnippets,
         downloadNotesZip,
         type ParsedNote,
+        type ParsedItem,
     } from "./lib/utils";
     import zip from "./assets/zip.svg?raw";
     import InputForm from "./components/InputForm.svelte";
     import Divider from "./components/Divider.svelte";
     import Alert from "./components/Alert.svelte";
     import Note from "./components/Note.svelte";
+    import Item from "./components/Item.svelte";
 
     let files: FileList | null = null;
     let passphrase = "";
@@ -18,7 +23,10 @@
     let success = "";
     let config: RaycastConfig | null = null;
     let notes: ParsedNote[] = [];
-    let showNotes = false;
+    let aiChats: ParsedItem[] = [];
+    let clipboardHistory: ParsedItem[] = [];
+    let snippets: ParsedItem[] = [];
+    let showResults = false;
     let downloadingZip = false;
 
     async function handleFileDecrypt() {
@@ -43,25 +51,40 @@
             await config.importFile(passphrase, file);
 
             // Try to parse notes
-            const notesData = config.notes();
-            if (notesData && notesData.length > 0) {
-                notes = parseAllNotes(notesData);
-                success = `Successfully decrypted! Found ${notes.length} notes.`;
-                showNotes = true;
-            } else {
-                success =
-                    "Successfully decrypted! No notes found in this config.";
-                showNotes = false;
-            }
+            notes = parseAllNotes(config.notes() ?? []);
+
+            // Try to parse other data sections
+            aiChats = parseAiChats(config.aiChats() ?? []);
+            clipboardHistory = parseClipboardHistory(config.clipboardHistory() ?? []);
+            snippets = parseSnippets(config.snippets() ?? []);
+
+            const counts: string[] = [];
+            if (notes.length > 0) counts.push(formatCount(notes.length, "note"));
+            if (aiChats.length > 0) counts.push(formatCount(aiChats.length, "AI chat"));
+            if (clipboardHistory.length > 0)
+                counts.push(formatCount(clipboardHistory.length, "clipboard item"));
+            if (snippets.length > 0) counts.push(formatCount(snippets.length, "snippet"));
+
+            success = counts.length
+                ? `Successfully decrypted! Found ${counts.join(", ")}.`
+                : "Successfully decrypted! No data found in this config.";
+            showResults = counts.length > 0;
         } catch (err) {
             error =
                 err instanceof Error ? err.message : "Failed to decrypt file";
             config = null;
             notes = [];
-            showNotes = false;
+            aiChats = [];
+            clipboardHistory = [];
+            snippets = [];
+            showResults = false;
         } finally {
             loading = false;
         }
+    }
+
+    function formatCount(count: number, label: string): string {
+        return `${count} ${label}${count === 1 ? "" : "s"}`;
     }
 
     async function handleNotesDownload() {
@@ -96,7 +119,7 @@
             </p>
         </header>
 
-        {#if !showNotes}
+        {#if !showResults}
             <InputForm
                 bind:files
                 bind:passphrase
@@ -113,7 +136,7 @@
             <Alert success message={success} />
         {/if}
 
-        {#if showNotes && notes.length > 0}
+        {#if showResults && notes.length > 0}
             <Divider text="Raycast Notes" />
             <section class="flex flex-col">
                 <button
@@ -131,6 +154,48 @@
                 >
                     {#each notes as note}
                         <Note {note} />
+                    {/each}
+                </ul>
+            </section>
+        {/if}
+
+        {#if showResults && aiChats.length > 0}
+            <Divider text="AI Chat History" />
+            <section class="flex flex-col">
+                <ul
+                    role="list"
+                    class="divide-y divide-gray-100 dark:divide-white/5"
+                >
+                    {#each aiChats as item}
+                        <Item {item} />
+                    {/each}
+                </ul>
+            </section>
+        {/if}
+
+        {#if showResults && clipboardHistory.length > 0}
+            <Divider text="Clipboard History" />
+            <section class="flex flex-col">
+                <ul
+                    role="list"
+                    class="divide-y divide-gray-100 dark:divide-white/5"
+                >
+                    {#each clipboardHistory as item}
+                        <Item {item} />
+                    {/each}
+                </ul>
+            </section>
+        {/if}
+
+        {#if showResults && snippets.length > 0}
+            <Divider text="Snippets" />
+            <section class="flex flex-col">
+                <ul
+                    role="list"
+                    class="divide-y divide-gray-100 dark:divide-white/5"
+                >
+                    {#each snippets as item}
+                        <Item {item} />
                     {/each}
                 </ul>
             </section>

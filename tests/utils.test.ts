@@ -5,8 +5,11 @@ import {
   createNotesZip,
   downloadNotesZip,
   generateNoteFilename,
+  parseAiChats,
   parseAllNotes,
+  parseClipboardHistory,
   parseNote,
+  parseSnippets,
   sanitizeTitle,
   type RaycastNote
 } from '../src/lib/utils';
@@ -596,6 +599,121 @@ describe('utils', () => {
       expect(mockClick).toHaveBeenCalled();
       expect(mockRemoveChild).toHaveBeenCalled();
       expect(mockRevokeObjectURL).toHaveBeenCalled();
+    });
+  });
+
+  describe('parseAiChats', () => {
+    it('should parse chats with record title and modified date', () => {
+      const chats = [
+        {
+          record: {
+            id: 'chat-1',
+            title: 'Fix the build',
+            modifiedAt: '2024-01-01T12:00:00Z',
+            createdAt: '2024-01-01T11:00:00Z'
+          },
+          messages: [{ text: 'How do I fix the build?' }]
+        }
+      ];
+
+      const result = parseAiChats(chats);
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('chat-1');
+      expect(result[0].title).toBe('Fix the build');
+      expect(result[0].dateLabel).toBe('Modified');
+      expect(result[0].date?.toISOString()).toBe('2024-01-01T12:00:00.000Z');
+    });
+
+    it('should fall back to first message text and created date', () => {
+      const chats = [
+        {
+          record: { id: 'chat-2', createdAt: '2024-01-02T12:00:00Z' },
+          messages: [
+            { text: 'Summarize this meeting transcript' },
+            { text: 'Here is the summary...' }
+          ]
+        }
+      ];
+
+      const result = parseAiChats(chats);
+      expect(result).toHaveLength(1);
+      expect(result[0].title).toBe('Summarize this meeting transcript');
+      expect(result[0].dateLabel).toBe('Created');
+    });
+
+    it('should skip chats without a title or messages', () => {
+      const chats = [
+        { record: { id: 'chat-3' }, messages: [] },
+        'not-an-object'
+      ];
+
+      const result = parseAiChats(chats);
+      expect(result).toEqual([]);
+    });
+  });
+
+  describe('parseClipboardHistory', () => {
+    it('should parse text records with created date', () => {
+      const records = [
+        {
+          category: 'text',
+          text: 'Hello world',
+          createdAt: '2024-01-01T12:00:00Z'
+        }
+      ];
+
+      const result = parseClipboardHistory(records);
+      expect(result).toHaveLength(1);
+      expect(result[0].title).toBe('Hello world');
+      expect(result[0].dateLabel).toBe('Created');
+    });
+
+    it('should label image and file records', () => {
+      const records = [
+        { category: 'image', filePath: '/tmp/abc.png', createdAt: '2024-01-01T12:00:00Z' },
+        { category: 'file', filePath: '/Users/me/Documents/report.pdf', createdAt: '2024-01-02T12:00:00Z' }
+      ];
+
+      const result = parseClipboardHistory(records);
+      expect(result[0].title).toBe('Image');
+      expect(result[1].title).toBe('report.pdf');
+    });
+
+    it('should skip records with no label', () => {
+      const records = [{ category: 'text', text: '   ', createdAt: '2024-01-01T12:00:00Z' }];
+
+      const result = parseClipboardHistory(records);
+      expect(result).toEqual([]);
+    });
+  });
+
+  describe('parseSnippets', () => {
+    it('should parse snippets with name and modified date', () => {
+      const snippets = [
+        {
+          id: 's1',
+          name: 'Email',
+          text: 'person@example.com',
+          alias: '!email',
+          modifiedAt: '2024-01-01T12:00:00Z',
+          createdAt: '2023-01-01T12:00:00Z'
+        }
+      ];
+
+      const result = parseSnippets(snippets);
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('s1');
+      expect(result[0].title).toBe('Email');
+      expect(result[0].dateLabel).toBe('Modified');
+    });
+
+    it('should default unnamed snippets to Untitled', () => {
+      const snippets = [{ id: 's2', text: 'Body', createdAt: '2024-01-02T12:00:00Z' }];
+
+      const result = parseSnippets(snippets);
+      expect(result).toHaveLength(1);
+      expect(result[0].title).toBe('Untitled');
+      expect(result[0].dateLabel).toBe('Created');
     });
   });
 });

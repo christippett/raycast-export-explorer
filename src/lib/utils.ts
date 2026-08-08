@@ -254,3 +254,114 @@ export async function downloadNotesZip(notes: ParsedNote[]): Promise<void> {
     throw new Error('Failed to create ZIP file');
   }
 }
+
+/**
+ * A parsed entry from a Raycast data section (AI chats, clipboard, snippets)
+ */
+export interface ParsedItem {
+  id: string;
+  title: string;
+  date: Date | null;
+  dateLabel: "Modified" | "Created";
+}
+
+function parseDate(value: unknown): Date | null {
+  if (!value) return null;
+  const date = new Date(value as string | number);
+  return isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * First non-empty message text of an AI chat, truncated for list display
+ */
+function firstMessageText(messages: unknown): string {
+  if (!Array.isArray(messages)) return "";
+  for (const message of messages) {
+    const text = message?.text;
+    if (typeof text === "string" && text.trim()) {
+      return text.trim().slice(0, 120);
+    }
+  }
+  return "";
+}
+
+/**
+ * Parse Raycast AI chat history into list items
+ */
+export function parseAiChats(chats: any[]): ParsedItem[] {
+  const items: ParsedItem[] = [];
+  for (const chat of chats) {
+    if (!chat || typeof chat !== "object") continue;
+    const record = chat.record ?? chat;
+    const rawTitle = record?.title;
+    const title =
+      (typeof rawTitle === "string" ? rawTitle.trim() : "") ||
+      firstMessageText(chat.messages);
+    if (!title) continue;
+
+    const modifiedAt = parseDate(record?.modifiedAt);
+    const createdAt = parseDate(record?.createdAt);
+    items.push({
+      id: String(record?.id ?? ""),
+      title,
+      date: modifiedAt ?? createdAt,
+      dateLabel: modifiedAt ? "Modified" : "Created",
+    });
+  }
+  return items;
+}
+
+/**
+ * Parse Raycast clipboard history into list items
+ */
+export function parseClipboardHistory(records: any[]): ParsedItem[] {
+  const items: ParsedItem[] = [];
+  for (const record of records) {
+    if (!record || typeof record !== "object") continue;
+
+    const category = record?.category;
+    const text = typeof record?.text === "string" ? record.text.trim() : "";
+    let title: string;
+    if (category === "image") {
+      title = "Image";
+    } else if (category === "file") {
+      const filePath = record?.filePath;
+      title =
+        (typeof filePath === "string" ? filePath.split("/").pop() : "") || "File";
+    } else {
+      title = text.slice(0, 200);
+    }
+    if (!title) continue;
+
+    items.push({
+      id: "",
+      title,
+      date: parseDate(record?.createdAt),
+      dateLabel: "Created",
+    });
+  }
+  return items;
+}
+
+/**
+ * Parse Raycast snippets into list items
+ */
+export function parseSnippets(snippets: any[]): ParsedItem[] {
+  const items: ParsedItem[] = [];
+  for (const snippet of snippets) {
+    if (!snippet || typeof snippet !== "object") continue;
+
+    const rawName = snippet?.name;
+    const title = (typeof rawName === "string" ? rawName.trim() : "") || "Untitled";
+
+    const modifiedAt = parseDate(snippet?.modifiedAt);
+    const createdAt = parseDate(snippet?.createdAt);
+    items.push({
+      id: String(snippet?.id ?? ""),
+      title,
+      date: modifiedAt ?? createdAt,
+      dateLabel: modifiedAt ? "Modified" : "Created",
+    });
+  }
+  return items;
+}

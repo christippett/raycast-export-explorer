@@ -110,6 +110,30 @@ export class RaycastConfig {
   }
 
   /**
+   * Extract AI chat history from the configuration
+   */
+  aiChats(): any[] | null {
+    const config = this.json();
+    return config?.["builtin_package_open-ai"]?.aiChats || null;
+  }
+
+  /**
+   * Extract clipboard history from the configuration
+   */
+  clipboardHistory(): any[] | null {
+    const config = this.json();
+    return config?.builtin_package_clipboardHistory?.clipboardHistoryRecords || null;
+  }
+
+  /**
+   * Extract snippets from the configuration
+   */
+  snippets(): any[] | null {
+    const config = this.json();
+    return config?.builtin_package_snippets?.snippets || null;
+  }
+
+  /**
    * Import and decrypt a .rayconfig file from File object (browser upload)
    */
   async importFile(passphrase: string, file: File): Promise<void> {

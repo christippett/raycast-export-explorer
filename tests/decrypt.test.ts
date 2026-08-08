@@ -106,6 +106,96 @@ describe('RaycastConfig', () => {
     });
   });
 
+  describe('aiChats', () => {
+    it('should return AI chats array when present', () => {
+      const testConfig = {
+        'builtin_package_open-ai': {
+          aiChats: [
+            { record: { id: 'chat-1', title: 'Test Chat' }, messages: [] }
+          ]
+        }
+      };
+
+      const rawData = new TextEncoder().encode(JSON.stringify(testConfig));
+      config.setRawData(rawData);
+
+      const chats = config.aiChats();
+      expect(chats).not.toBeNull();
+      if (!chats) return;
+
+      expect(chats).toHaveLength(1);
+      expect(chats[0].record.id).toBe('chat-1');
+    });
+
+    it('should return null when no open-ai package exists', () => {
+      const testConfig = { other_data: 'value' };
+      const rawData = new TextEncoder().encode(JSON.stringify(testConfig));
+      config.setRawData(rawData);
+
+      expect(config.aiChats()).toBeNull();
+    });
+  });
+
+  describe('clipboardHistory', () => {
+    it('should return clipboard records array when present', () => {
+      const testConfig = {
+        builtin_package_clipboardHistory: {
+          clipboardHistoryRecords: [
+            { category: 'text', text: 'hello', createdAt: '2026-08-01T19:52:03Z' }
+          ]
+        }
+      };
+
+      const rawData = new TextEncoder().encode(JSON.stringify(testConfig));
+      config.setRawData(rawData);
+
+      const records = config.clipboardHistory();
+      expect(records).not.toBeNull();
+      if (!records) return;
+
+      expect(records).toHaveLength(1);
+      expect(records[0].text).toBe('hello');
+    });
+
+    it('should return null when no clipboard history package exists', () => {
+      const testConfig = { other_data: 'value' };
+      const rawData = new TextEncoder().encode(JSON.stringify(testConfig));
+      config.setRawData(rawData);
+
+      expect(config.clipboardHistory()).toBeNull();
+    });
+  });
+
+  describe('snippets', () => {
+    it('should return snippets array when present', () => {
+      const testConfig = {
+        builtin_package_snippets: {
+          snippets: [
+            { id: 's1', name: 'Email', text: 'person@example.com', alias: '!email' }
+          ]
+        }
+      };
+
+      const rawData = new TextEncoder().encode(JSON.stringify(testConfig));
+      config.setRawData(rawData);
+
+      const snippets = config.snippets();
+      expect(snippets).not.toBeNull();
+      if (!snippets) return;
+
+      expect(snippets).toHaveLength(1);
+      expect(snippets[0].name).toBe('Email');
+    });
+
+    it('should return null when no snippets package exists', () => {
+      const testConfig = { other_data: 'value' };
+      const rawData = new TextEncoder().encode(JSON.stringify(testConfig));
+      config.setRawData(rawData);
+
+      expect(config.snippets()).toBeNull();
+    });
+  });
+
   // Note: Testing actual encryption/decryption would require mock data or
   // integration tests with known encrypted files, as these operations
   // involve crypto operations that are difficult to mock effectively.
