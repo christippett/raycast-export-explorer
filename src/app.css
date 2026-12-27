@@ -2,20 +2,41 @@
 @import "tailwindcss";
 
 @theme {
-    --color-muted: rgb(106, 107, 108);
-    --color-code: rgb(156, 156, 157);
-    --font-mono: "Red Hat Mono", monospace;
-    --font-sans: "Inter", sans-serif;
+  --color-muted: rgb(106, 107, 108);
+  --color-code: rgb(156, 156, 157);
+  --color-brand: rgb(255, 99,99 );
+  --font-mono: "Red Hat Mono", monospace;
+  --font-sans: "Inter", sans-serif;
 }
 
 body {
-    background-color: rgb(7, 8, 10);
-    @apply p-8 m-0 text-white;
+  background-color: rgb(7, 8, 10);
+  @apply m-0 p-8 text-white;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  display: none;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
 }
 button {
-    @apply flex align-middle gap-2 px-2.5 py-1.5;
-    @apply font-medium text-gray-900 dark:text-white;
-    @apply cursor-pointer rounded-md shadow-xs items-center justify-center inset-ring;
-    @apply bg-white inset-ring-gray-300 hover:bg-gray-50;
-    @apply dark:bg-white/10  dark:shadow-none dark:inset-ring-white/5 dark:hover:bg-white/20;
+  @apply flex gap-2 px-2.5 py-1.5 align-middle;
+  @apply font-medium text-gray-900 dark:text-white;
+  @apply cursor-pointer items-center justify-center rounded-md shadow-xs inset-ring;
+  @apply bg-white inset-ring-gray-300 hover:bg-gray-50;
+  @apply dark:bg-white/10 dark:shadow-none dark:inset-ring-white/5 dark:hover:bg-white/20;
 }

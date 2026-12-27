@@ -1,19 +1,21 @@
-import { gzip, inflate } from 'pako';
+import { gzip, inflate } from "pako";
 
 export class RaycastConfig {
   private rawData: Uint8Array = new Uint8Array();
 
-  constructor() { }
+  constructor() {}
 
   /**
    * Generate AES key and IV from passphrase using SHA-256
    */
-  private async getKey(passphrase: string): Promise<{ key: Uint8Array; iv: Uint8Array }> {
+  private async getKey(
+    passphrase: string,
+  ): Promise<{ key: Uint8Array; iv: Uint8Array }> {
     const encoder = new TextEncoder();
     const passwdBytes = encoder.encode(passphrase);
 
     // First hash: SHA-256(password)
-    const d1ArrayBuffer = await crypto.subtle.digest('SHA-256', passwdBytes);
+    const d1ArrayBuffer = await crypto.subtle.digest("SHA-256", passwdBytes);
     const d1 = new Uint8Array(d1ArrayBuffer);
 
     // Second hash: SHA-256(D1 + password)
@@ -21,7 +23,7 @@ export class RaycastConfig {
     combined.set(d1);
     combined.set(passwdBytes, d1.length);
 
-    const d2ArrayBuffer = await crypto.subtle.digest('SHA-256', combined);
+    const d2ArrayBuffer = await crypto.subtle.digest("SHA-256", combined);
     const d2 = new Uint8Array(d2ArrayBuffer);
 
     // Key: first 32 bytes of D1, IV: first 16 bytes of D2
@@ -34,23 +36,26 @@ export class RaycastConfig {
   /**
    * Decrypt the encrypted data using AES-256-CBC
    */
-  private async decrypt(passphrase: string, encryptedData: Uint8Array): Promise<Uint8Array> {
+  private async decrypt(
+    passphrase: string,
+    encryptedData: Uint8Array,
+  ): Promise<Uint8Array> {
     const { key, iv } = await this.getKey(passphrase);
 
     // Import the key for Web Crypto API
     const cryptoKey = await crypto.subtle.importKey(
-      'raw',
+      "raw",
       key,
-      { name: 'AES-CBC' },
+      { name: "AES-CBC" },
       false,
-      ['decrypt']
+      ["decrypt"],
     );
 
     // Decrypt the data
     const decryptedArrayBuffer = await crypto.subtle.decrypt(
-      { name: 'AES-CBC', iv },
+      { name: "AES-CBC", iv },
       cryptoKey,
-      encryptedData
+      encryptedData,
     );
 
     const decryptedData = new Uint8Array(decryptedArrayBuffer);
@@ -63,7 +68,10 @@ export class RaycastConfig {
   /**
    * Encrypt data using AES-256-CBC (for potential export functionality)
    */
-  private async encrypt(passphrase: string, data: Uint8Array): Promise<Uint8Array> {
+  private async encrypt(
+    passphrase: string,
+    data: Uint8Array,
+  ): Promise<Uint8Array> {
     const { key, iv } = await this.getKey(passphrase);
 
     // Add random 16-byte header
@@ -74,18 +82,18 @@ export class RaycastConfig {
 
     // Import the key for Web Crypto API
     const cryptoKey = await crypto.subtle.importKey(
-      'raw',
+      "raw",
       key,
-      { name: 'AES-CBC' },
+      { name: "AES-CBC" },
       false,
-      ['encrypt']
+      ["encrypt"],
     );
 
     // Encrypt the data (WebCrypto applies PKCS7 padding exactly once)
     const encryptedArrayBuffer = await crypto.subtle.encrypt(
-      { name: 'AES-CBC', iv },
+      { name: "AES-CBC", iv },
       cryptoKey,
-      dataWithHeader
+      dataWithHeader,
     );
 
     return new Uint8Array(encryptedArrayBuffer);
@@ -95,7 +103,7 @@ export class RaycastConfig {
    * Parse the decrypted raw data as JSON
    */
   json(): any {
-    const decoder = new TextDecoder('utf-8');
+    const decoder = new TextDecoder("utf-8");
     const jsonString = decoder.decode(this.rawData);
     return JSON.parse(jsonString);
   }
@@ -122,7 +130,9 @@ export class RaycastConfig {
    */
   clipboardHistory(): any[] | null {
     const config = this.json();
-    return config?.builtin_package_clipboardHistory?.clipboardHistoryRecords || null;
+    return (
+      config?.builtin_package_clipboardHistory?.clipboardHistoryRecords || null
+    );
   }
 
   /**
@@ -131,6 +141,54 @@ export class RaycastConfig {
   snippets(): any[] | null {
     const config = this.json();
     return config?.builtin_package_snippets?.snippets || null;
+  }
+
+  /**
+   * Extract custom AI presets from the configuration
+   */
+  aiPresets(): any[] | null {
+    const config = this.json();
+    const pkg = config?.["builtin_package_open-ai"];
+    if (!pkg || typeof pkg !== "object") return null;
+    for (const key of ["aiChatPresets", "presets"]) {
+      if (Array.isArray(pkg[key])) return pkg[key];
+    }
+    return null;
+  }
+
+  /**
+   * Extract custom AI commands from the configuration
+   */
+  aiCommands(): any[] | null {
+    const config = this.json();
+    const pkg = config?.["builtin_package_open-ai"];
+    if (!pkg || typeof pkg !== "object") return null;
+    for (const key of ["aiCommands", "customCommands"]) {
+      if (Array.isArray(pkg[key])) return pkg[key];
+    }
+    return null;
+  }
+
+  /**
+   * Extract configured quick links from the configuration
+   */
+  quicklinks(): any[] | null {
+    const config = this.json();
+    const pkg = config?.builtin_package_quicklinks;
+    if (Array.isArray(pkg)) return pkg;
+    if (!pkg || typeof pkg !== "object") return null;
+    return Array.isArray(pkg.quicklinks) ? pkg.quicklinks : null;
+  }
+
+  /**
+   * Extract custom Raycast focus categories from the configuration
+   */
+  focusCategories(): any[] | null {
+    const config = this.json();
+    const pkg = config?.["raycast_raycastFocus"];
+    if (Array.isArray(pkg)) return pkg;
+    if (!pkg || typeof pkg !== "object") return null;
+    return Array.isArray(pkg.focusCategories) ? pkg.focusCategories : null;
   }
 
   /**
@@ -147,27 +205,30 @@ export class RaycastConfig {
       // truncated or corrupt; surface it as a decryption failure rather than a
       // confusing JSON.parse error downstream.
       if (!inflatedData) {
-        throw new Error('empty inflate result');
+        throw new Error("empty inflate result");
       }
       this.rawData = inflatedData;
     } catch (error) {
-      throw new Error('Invalid decryption password or corrupted file');
+      throw new Error("Invalid decryption password or corrupted file");
     }
   }
 
   /**
    * Import and decrypt from raw bytes
    */
-  async importBytes(passphrase: string, encryptedData: Uint8Array): Promise<void> {
+  async importBytes(
+    passphrase: string,
+    encryptedData: Uint8Array,
+  ): Promise<void> {
     try {
       const compressedData = await this.decrypt(passphrase, encryptedData);
       const inflatedData = inflate(compressedData);
       if (!inflatedData) {
-        throw new Error('empty inflate result');
+        throw new Error("empty inflate result");
       }
       this.rawData = inflatedData;
     } catch (error) {
-      throw new Error('Invalid decryption password or corrupted data');
+      throw new Error("Invalid decryption password or corrupted data");
     }
   }
 

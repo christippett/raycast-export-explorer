@@ -1,10 +1,10 @@
-import '@tailwindplus/elements';
-import { mount } from 'svelte';
-import './app.css';
-import App from './App.svelte';
+import "@tailwindplus/elements";
+import { mount } from "svelte";
+import "./app.css";
+import App from "./App.svelte";
 
 const app = mount(App, {
-  target: document.getElementById('app')!,
-})
+  target: document.getElementById("app")!,
+});
 
-export default app
+export default app;
